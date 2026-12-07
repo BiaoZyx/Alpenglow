@@ -595,9 +595,9 @@ $PRIV touch "$ROOTFS/etc/alpenglow-skip-expand"
 
 # --- runlevels (apk post-install skips rc-update in chroot) ---
 if grep -q '^#\?rc_parallel=' "$ROOTFS/etc/rc.conf"; then
-    $PRIV sed -i 's/^#\?rc_parallel=.*/rc_parallel="NO"/' "$ROOTFS/etc/rc.conf"
+    $PRIV sed -i 's/^#\?rc_parallel=.*/rc_parallel="YES"/' "$ROOTFS/etc/rc.conf"
 else
-    $PRIV sh -c "echo 'rc_parallel=\"NO\"' >> '$ROOTFS/etc/rc.conf'"
+    $PRIV sh -c "echo 'rc_parallel=\"YES\"' >> '$ROOTFS/etc/rc.conf'"
 fi
 
 $PRIV mkdir -p "$ROOTFS/etc/runlevels/sysinit" \
@@ -611,7 +611,7 @@ for s in devfs dmesg hwdrivers mdev procfs root swap sysfs cgroups; do
     fi
 done
 
-for s in alpenglow-modules wpa_cli bootmisc hostname hwclock klogd localmount loopback modules seedrng sysctl syslog; do
+for s in alpenglow-modules wpa_cli bootmisc hostname klogd localmount loopback modules seedrng sysctl syslog; do
     if [ -x "$ROOTFS/etc/init.d/$s" ]; then
         $PRIV ln -sf "/etc/init.d/$s" "$ROOTFS/etc/runlevels/boot/$s"
     fi
@@ -623,11 +623,32 @@ for s in killprocs mount-ro savecache; do
     fi
 done
 
-for s in agetty alpenglow-firstboot alpenglow-led dhcpcd dnsmasq dropbear wpa_supplicant local usb-gadget; do
+# hwclock stub: RTC has no battery, select() times out; pretend success
+if [ -f "$ROOTFS/etc/init.d/hwclock" ]; then
+    $PRIV sh -c "cat > '$ROOTFS/etc/init.d/hwclock' <<'EOS'
+#!/sbin/openrc-run
+description=\"hwclock stub (RTC unavailable)\"
+extra_commands=\"save show\"
+depend() { provide clock; need localmount; }
+start() { ebegin \"Hardware clock\"; eend 0; }
+stop() { eend 0; }
+save() { eend 0; }
+show() { eend 0; }
+EOS
+chmod 755 '$ROOTFS/etc/init.d/hwclock'"
+fi
+
+for s in alpenglow-firstboot alpenglow-led dhcpcd dnsmasq dropbear wpa_supplicant local usb-gadget; do
     if [ -x "$ROOTFS/etc/init.d/$s" ]; then
         $PRIV ln -sf "/etc/init.d/$s" "$ROOTFS/etc/runlevels/default/$s"
     fi
 done
+
+# agetty is a template; create ttyS0 instance
+if [ -x "$ROOTFS/etc/init.d/agetty" ]; then
+    $PRIV ln -sf agetty "$ROOTFS/etc/init.d/agetty.ttyS0"
+    $PRIV ln -sf "/etc/init.d/agetty.ttyS0" "$ROOTFS/etc/runlevels/default/agetty.ttyS0"
+fi
 
 # --- license/notice ---
 $PRIV mkdir -p "$ROOTFS/usr/share/doc/alpenglow"
