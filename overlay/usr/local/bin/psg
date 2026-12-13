@@ -1,0 +1,13 @@
+#!/bin/sh
+set -u
+
+[ $# -ge 1 ] || {
+	printf 'Usage: psg <pattern>\n' >&2
+	exit 1
+}
+
+if command -v pgrep >/dev/null 2>&1; then
+	pgrep -a "$1" 2>/dev/null
+else
+	ps aux 2>/dev/null | grep -- "$1" | grep -v grep
+fi

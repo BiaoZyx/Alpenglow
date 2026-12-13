@@ -1,0 +1,140 @@
+#!/bin/sh
+set -u
+
+[ $# -ge 1 ] || {
+	printf 'Usage: extract <archive> [target-dir]\n' >&2
+	exit 1
+}
+
+file=$1
+dest=${2:-}
+
+[ -f "$file" ] || {
+	printf 'extract: no such file: %s\n' "$file" >&2
+	exit 1
+}
+
+case "$file" in
+/*) ;;
+*) file="$(pwd)/$file" ;;
+esac
+
+if [ -z "$dest" ]; then
+	base=$(basename "$file")
+	orig=$base
+
+	case "$base" in
+	*.tar.gz | *.tar.xz | *.tar.bz2 | *.tar.zst | *.tar.lz4 | *.tar.lz | *.tar.lzma | *.tar.Z | *.tar.z | *.tar)
+		base=${base%.*}
+		;;
+	*.tgz) base=${base%.tgz} ;;
+	*.txz) base=${base%.txz} ;;
+	*.tbz) base=${base%.tbz} ;;
+	*.tbz2) base=${base%.tbz2} ;;
+	*.tzst) base=${base%.tzst} ;;
+	esac
+
+	case "$base" in
+	*.tar) base=${base%.tar} ;;
+	*.gz | *.xz | *.bz2 | *.zst | *.lz4 | *.lz | *.lzma | *.Z | *.z | *.zip | *.7z | *.rar | *.cab | *.arj | *.lha | *.lzh | *.cpio | *.deb | *.rpm | *.iso)
+		base=${base%.*}
+		;;
+	esac
+
+	if [ -z "$base" ] || [ "$base" = "$orig" ]; then
+		base="${orig}.extracted"
+	fi
+	dest=$base
+fi
+
+if [ -d "$dest" ]; then
+	nonempty=0
+	for x in "$dest"/* "$dest"/.[!.]* "$dest"/..?*; do
+		[ -e "$x" ] || [ -L "$x" ] || continue
+		nonempty=1
+		break
+	done
+	if [ "$nonempty" -eq 1 ]; then
+		printf 'extract: directory exists and is not empty: %s. Continue? [y/N] ' "$dest"
+		read -r ans
+		case "$ans" in
+		y | Y) ;;
+		*)
+			printf 'extract: aborted.\n' >&2
+			exit 1
+			;;
+		esac
+	fi
+fi
+
+mkdir -p "$dest" || {
+	printf 'extract: cannot create directory: %s\n' "$dest" >&2
+	exit 1
+}
+printf 'extract: extracting %s -> %s/\n' "$file" "$dest"
+
+case "$file" in
+*.tar.gz | *.tgz) tar -xzf "$file" -C "$dest" ;;
+*.tar.xz | *.txz) tar -xJf "$file" -C "$dest" ;;
+*.tar.bz2 | *.tbz | *.tbz2) tar -xjf "$file" -C "$dest" ;;
+*.tar.zst | *.tzst) tar --zstd -xf "$file" -C "$dest" 2>/dev/null ||
+	zstd -dc "$file" | tar -xf - -C "$dest" ;;
+*.tar.lz4) lz4 -dc "$file" | tar -xf - -C "$dest" ;;
+*.tar.lz) lzip -dc "$file" | tar -xf - -C "$dest" ;;
+*.tar.lzma) lzma -dc "$file" | tar -xf - -C "$dest" ;;
+*.tar.Z | *.tar.z) gzip -dc "$file" | tar -xf - -C "$dest" ;;
+*.tar) tar -xf "$file" -C "$dest" ;;
+
+*.zip) unzip -q "$file" -d "$dest" ;;
+*.7z) 7z x -o"$dest" "$file" ;;
+*.rar) unrar x "$file" "$dest"/ ;;
+*.cab) cabextract -d "$dest" "$file" ;;
+*.arj) (cd "$dest" && arj x "$file") ;;
+*.lha | *.lzh) (cd "$dest" && lha x "$file") ;;
+*.cpio) (cd "$dest" && cpio -idmv <"$file") ;;
+*.deb) dpkg-deb -x "$file" "$dest" ;;
+*.rpm) (cd "$dest" && rpm2cpio "$file" | cpio -idmv) ;;
+*.iso) (cd "$dest" && bsdtar -xf "$file") 2>/dev/null ||
+	7z x -o"$dest" "$file" ;;
+
+*.gz) gunzip -c "$file" >"$dest/$(basename "${file%.gz}")" ;;
+*.xz) xz -dc "$file" >"$dest/$(basename "${file%.xz}")" ;;
+*.bz2) bunzip2 -c "$file" >"$dest/$(basename "${file%.bz2}")" ;;
+*.zst) zstd -dc "$file" >"$dest/$(basename "${file%.zst}")" ;;
+*.lz4) lz4 -dc "$file" >"$dest/$(basename "${file%.lz4}")" ;;
+*.lz) lzip -dc "$file" >"$dest/$(basename "${file%.lz}")" ;;
+*.lzma) lzma -dc "$file" >"$dest/$(basename "${file%.lzma}")" ;;
+*.Z | *.z) gzip -dc "$file" >"$dest/$(basename "${file%.*}")" ;;
+
+*)
+	printf 'extract: unknown format: %s\n' "$file" >&2
+	rmdir "$dest" 2>/dev/null
+	exit 1
+	;;
+esac
+rc=$?
+
+if [ "$rc" -ne 0 ]; then
+	printf 'extract: extraction failed (exit %s): %s\n' "$rc" "$file" >&2
+	exit "$rc"
+fi
+
+count=0
+only=
+for x in "$dest"/* "$dest"/.[!.]* "$dest"/..?*; do
+	[ -e "$x" ] || [ -L "$x" ] || continue
+	count=$((count + 1))
+	only=$x
+done
+
+if [ "$count" -eq 1 ] && [ -d "$only" ]; then
+	for f in "$only"/* "$only"/.[!.]* "$only"/..?*; do
+		[ -e "$f" ] || [ -L "$f" ] || continue
+		mv "$f" "$dest"/
+	done
+	if rmdir "$only" 2>/dev/null; then
+		printf 'extract: flattened single top-level directory into %s/\n' "$dest"
+	fi
+fi
+
+printf 'extract: done -> %s/\n' "$dest"

@@ -1,0 +1,60 @@
+#!/bin/sh
+set -u
+
+[ $# -ge 1 ] || {
+	printf 'Usage: trash <file>...\n' >&2
+	exit 1
+}
+
+home=${XDG_DATA_HOME:-$HOME/.local/share}
+files="$home/Trash/files"
+info="$home/Trash/info"
+
+mkdir -p "$files" "$info" || {
+	printf 'trash: cannot create trash dirs under %s\n' "$home" >&2
+	exit 1
+}
+
+rc=0
+for f in "$@"; do
+	while [ "${f%/}" != "$f" ]; do f=${f%/}; done
+	[ -z "$f" ] && {
+		printf 'trash: invalid path\n' >&2
+		rc=1
+		continue
+	}
+
+	if [ ! -e "$f" ] && [ ! -L "$f" ]; then
+		printf 'trash: no such file: %s\n' "$f" >&2
+		rc=1
+		continue
+	fi
+
+	name=${f##*/}
+	dest="$files/$name"
+	n=0
+	while [ -e "$dest" ] || [ -L "$dest" ]; do
+		n=$((n + 1))
+		dest="$files/$name.$n"
+	done
+	info_file="$info/${dest##*/}.trashinfo"
+
+	abs=$(cd "$(dirname "$f")" && pwd)/${f##*/}
+	abs_enc=$(printf '%s' "$abs" | sed 's/ /%20/g')
+	printf '[Trash Info]\nPath=%s\nDeletionDate=%s\n' \
+		"$abs_enc" "$(date +%Y-%m-%dT%H:%M:%S)" >"$info_file" || {
+		printf 'trash: cannot write info for %s\n' "$f" >&2
+		rc=1
+		continue
+	}
+
+	if mv -- "$f" "$dest" 2>/dev/null; then
+		printf 'trash: %s -> %s\n' "$f" "$dest"
+	else
+		printf 'trash: failed to move %s (cross-device?)\n' "$f" >&2
+		rm -f "$info_file"
+		rc=1
+	fi
+done
+
+exit $rc

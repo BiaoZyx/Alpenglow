@@ -1,0 +1,115 @@
+#!/bin/sh
+set -u
+
+[ $# -ge 2 ] || {
+	printf 'Usage: pack <archive> <file|dir>...\n' >&2
+	exit 1
+}
+
+out=$1
+shift
+
+for f in "$@"; do
+	if [ ! -e "$f" ] && [ ! -L "$f" ]; then
+		printf 'pack: no such file: %s\n' "$f" >&2
+		exit 1
+	fi
+done
+
+if [ -e "$out" ]; then
+	printf 'pack: output exists: %s. Overwrite? [y/N] ' "$out"
+	read -r ans
+	case "$ans" in
+	y | Y) ;;
+	*)
+		printf 'pack: aborted.\n' >&2
+		exit 1
+		;;
+	esac
+fi
+
+printf 'pack: packing %s -> %s\n' "$*" "$out"
+
+_single() {
+	_o=$1
+	shift
+	if [ $# -ne 1 ]; then
+		printf 'pack: %s packs a single file only\n' "${_o##*.}" >&2
+		return 1
+	fi
+	if [ -d "$1" ]; then
+		printf 'pack: %s cannot pack a directory, use tar.%s\n' \
+			"${_o##*.}" "${_o##*.}" >&2
+		return 1
+	fi
+	return 0
+}
+
+case "$out" in
+*.tar.gz | *.tgz) tar -czf "$out" "$@" ;;
+*.tar.xz | *.txz) tar -cJf "$out" "$@" ;;
+*.tar.bz2 | *.tbz | *.tbz2) tar -cjf "$out" "$@" ;;
+*.tar.zst | *.tzst) tar --zstd -cf "$out" "$@" 2>/dev/null ||
+	tar -cf - "$@" | zstd -q -o "$out" ;;
+*.tar.lz4) tar -cf - "$@" | lz4 -q - "$out" ;;
+*.tar.lz) tar -cf - "$@" | lzip -q -c >"$out" ;;
+*.tar.lzma) tar -cf - "$@" | lzma -q -c >"$out" ;;
+*.tar.Z | *.tar.z) tar -cf - "$@" | gzip -q >"$out" ;;
+*.tar) tar -cf "$out" "$@" ;;
+
+*.zip) zip -q -r "$out" "$@" ;;
+*.7z) 7z a -bso0 -bsp0 "$out" "$@" ;;
+*.rar) rar a -idq "$out" "$@" ;;
+*.cab) lcab "$@" "$out" ;;
+*.cpio) find "$@" | cpio -o -H newc >"$out" 2>/dev/null ;;
+*.deb | *.rpm | *.iso)
+	printf 'pack: creating %s needs a dedicated tool\n' "${out##*.}" >&2
+	exit 1
+	;;
+
+*.gz)
+	_single "$out" "$@" || exit 1
+	gzip -c -- "$1" >"$out"
+	;;
+*.xz)
+	_single "$out" "$@" || exit 1
+	xz -c -- "$1" >"$out"
+	;;
+*.bz2)
+	_single "$out" "$@" || exit 1
+	bzip2 -c -- "$1" >"$out"
+	;;
+*.zst)
+	_single "$out" "$@" || exit 1
+	zstd -q -c -- "$1" >"$out"
+	;;
+*.lz4)
+	_single "$out" "$@" || exit 1
+	lz4 -q -c -- "$1" >"$out"
+	;;
+*.lz)
+	_single "$out" "$@" || exit 1
+	lzip -q -c -- "$1" >"$out"
+	;;
+*.lzma)
+	_single "$out" "$@" || exit 1
+	lzma -q -c -- "$1" >"$out"
+	;;
+*.Z | *.z)
+	_single "$out" "$@" || exit 1
+	gzip -c -- "$1" >"$out"
+	;;
+
+*)
+	printf 'pack: unknown format: %s\n' "$out" >&2
+	exit 1
+	;;
+esac
+rc=$?
+
+if [ "$rc" -ne 0 ]; then
+	printf 'pack: packing failed (exit %s): %s\n' "$rc" "$out" >&2
+	rm -f "$out"
+	exit "$rc"
+fi
+printf 'pack: done -> %s\n' "$out"

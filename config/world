@@ -6,6 +6,7 @@ dnsmasq
 dropbear
 e2fsprogs-extra
 libgpiod
+lsof
 openrc-init
 parted
 util-linux

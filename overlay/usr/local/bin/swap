@@ -1,0 +1,42 @@
+#!/bin/sh
+set -u
+
+[ $# -eq 2 ] || {
+	printf 'Usage: swap <file-a> <file-b>\n' >&2
+	exit 1
+}
+
+a=$1
+b=$2
+
+if [ ! -e "$a" ] && [ ! -L "$a" ]; then
+	printf 'swap: no such file: %s\n' "$a" >&2
+	exit 1
+fi
+if [ ! -e "$b" ] && [ ! -L "$b" ]; then
+	printf 'swap: no such file: %s\n' "$b" >&2
+	exit 1
+fi
+
+case "$b" in
+*/*) dir=${b%/*} ;;
+*) dir=. ;;
+esac
+tmp="$dir/.swap.$$"
+while [ -e "$tmp" ] || [ -L "$tmp" ]; do
+	tmp="$tmp.$$"
+done
+
+mv -- "$a" "$tmp" || {
+	printf 'swap: failed to move %s\n' "$a" >&2
+	exit 1
+}
+if ! mv -- "$b" "$a"; then
+	printf 'swap: failed to move %s, rolling back\n' "$b" >&2
+	mv -- "$tmp" "$a"
+	exit 1
+fi
+if ! mv -- "$tmp" "$b"; then
+	printf 'swap: failed to move temp, files left as: %s, %s\n' "$a" "$tmp" >&2
+	exit 1
+fi

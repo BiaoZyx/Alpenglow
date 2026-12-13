@@ -1,0 +1,51 @@
+#!/bin/sh
+set -u
+
+[ $# -ge 1 ] || {
+	printf 'Usage: bak <file>...\n' >&2
+	exit 1
+}
+
+d=$(date +%Y%m%d)
+rc=0
+
+for f in "$@"; do
+	while [ "${f%/}" != "$f" ]; do f=${f%/}; done
+	[ -z "$f" ] && f="/"
+
+	if [ ! -e "$f" ] && [ ! -L "$f" ]; then
+		printf 'bak: no such file: %s\n' "$f" >&2
+		rc=1
+		continue
+	fi
+	if [ "$f" = "/" ]; then
+		printf 'bak: refusing to back up /\n' >&2
+		rc=1
+		continue
+	fi
+
+	dest="$f.bak.$d"
+	n=0
+	while [ -e "$dest" ] || [ -L "$dest" ]; do
+		n=$((n + 1))
+		dest="$f.bak.$d.$n"
+	done
+
+	case "$dest" in
+	"$f"/*)
+		printf 'bak: refusing to back up %s into itself\n' "$f" >&2
+		rc=1
+		continue
+		;;
+	esac
+
+	if cp -p -- "$f" "$dest" 2>/dev/null ||
+		cp -R -p -- "$f" "$dest" 2>/dev/null; then
+		printf 'bak: %s -> %s\n' "$f" "$dest"
+	else
+		printf 'bak: failed to back up: %s\n' "$f" >&2
+		rc=1
+	fi
+done
+
+exit $rc

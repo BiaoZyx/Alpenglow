@@ -23,10 +23,10 @@ case "$PS1" in
     *)               fail "PS1 loaded" "got: $PS1" ;;
 esac
 
-# 紫色色号：__AG_P 应为 38;5;135
+# 用户色应为 foot.ini 的蓝：38;2;127;169;222
 case "$__AG_P" in
-    *'38;5;135'*) pass "purple color 135" ;;
-    *)            fail "purple color 135" "got: $(printf '%s' "${__AG_P:-unset}" | cat -v)" ;;
+    *'38;2;127;169;222'*) pass "user color (foot.ini blue)" ;;
+    *)            fail "user color (foot.ini blue)" "got: $(printf '%s' "${__AG_P:-unset}" | cat -v)" ;;
 esac
 
 case "$LANG" in

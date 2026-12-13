@@ -105,6 +105,12 @@ Online resize, no reboot needed. 768 MB becomes the full SD card capacity.
 
 `all growfs` uses `growpart` and `resize2fs` on the mounted root device. It reads the real block device, not a hardcoded `/dev/mmcblk0p3`, so it works regardless of where the image landed.
 
+## Shell prompt
+
+After login, `/etc/profile.d/alpenglow-prompt.sh` sets `PS1` for ash/bash. The prompt shows `user@host:path` (with `~` for the home directory) plus the git branch and ahead/behind/staged/unstaged/untracked counts when inside a git work tree. When the last command's exit status is non-zero, a `[N]` is shown (in red); it is not shown when the status is `0`. The status is placed right before the trailing `$` (non-root) or `#` (root) symbol, which is followed by a space. Colors use truecolor (38;2;R;G;B) from `~/.config/foot/foot.ini`: blue for the user, green for the host and positive counts, purple for the path and untracked, white for the git branch/counts, red for negative counts, `behind`, and the `[N]` status code.
+
+If the whole prompt exceeds half the terminal width (default 40 when the width is 80), the path is shortened: middle segments are truncated to at most 2 characters (first and last segments are kept in full).
+
 ## `all` control center
 
 `all` is a small shell front end for the things you actually do on a headless board.

@@ -1,0 +1,17 @@
+#!/bin/sh
+set -u
+
+[ $# -ge 1 ] || {
+	printf 'Usage: calc <expression>\n' >&2
+	exit 1
+}
+
+expr="$*"
+
+# 空表达式直接拒绝，避免 awk 静默返回空
+[ -n "$expr" ] || {
+	printf 'calc: empty expression\n' >&2
+	exit 1
+}
+
+awk "BEGIN { print $expr }" 2>/dev/null

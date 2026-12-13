@@ -1,0 +1,23 @@
+#!/bin/sh
+set -u
+
+[ $# -eq 1 ] || {
+	printf 'Usage: port <number>\n' >&2
+	exit 1
+}
+
+case "$1" in
+'' | *[!0-9]*)
+	printf 'port: not a number: %s\n' "$1" >&2
+	exit 1
+	;;
+esac
+
+if command -v ss >/dev/null 2>&1; then
+	ss -tlnp 2>/dev/null | grep -E "[:.]$1[[:space:]]"
+elif command -v lsof >/dev/null 2>&1; then
+	lsof -nP -iTCP:"$1" -sTCP:LISTEN
+else
+	printf 'port: need ss or lsof\n' >&2
+	exit 1
+fi
